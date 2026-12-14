@@ -91,7 +91,7 @@ function buildSchematicCore(){
     const forkOrigin = [supBase[0] + forkCol*XS[0], supBase[1] + forkCol*XS[1]];
     const bendOrigin = [forkOrigin[0] + ISO.branchPort[0] - ISO.bendRearPort[0],
                         forkOrigin[1] + ISO.branchPort[1] - ISO.bendRearPort[1]];
-    add('bend', bendOrigin, 'bend', 'duct-bend-yx', 'HOT DECK TAKEOFF', 'down');
+    add('hot', bendOrigin, 'bend', 'duct-bend-yx', 'HOT DECK TAKEOFF', 'down');
     let hc = 1;
     const hotAdd = (id, tile, label, tier)=>{
       add('hot', [bendOrigin[0] + hc*XS[0], bendOrigin[1] + hc*XS[1]], id, tile, label, hotBub, tier||46);
@@ -123,15 +123,16 @@ function buildSchematicCore(){
   if(hasReturn){
     // cold/supply riser: y-splitter (mixbox) -> vertical damper -> return-splitter
     const mixOrigin = [supBase[0] + mixCol*XS[0], supBase[1] + mixCol*XS[1]];
-    add('riser', [mixOrigin[0], mixOrigin[1] + ISO.vStep], 'riser', 'vertical-louvered-damper', pn('Return Air','RA') + ' DAMPER', 'left', 30);
+    const coldRiserLane = independent ? 'riserC' : 'riser';
+    add(coldRiserLane, [mixOrigin[0], mixOrigin[1] + ISO.vStep], 'riser', 'vertical-louvered-damper', pn('Return Air','RA') + ' DAMPER', 'left', 30);
     risers.push({ col: mixCol, dir: 'up', id: 'flow_coldRiser', origin: [mixOrigin[0], mixOrigin[1] + ISO.vStep] });
     if(independent){
       // hot riser: y-splitter on the return lane drops to the hot deck mixbox
       const hotMixCol = 1; // hot lane mixbox column
       const yx = retBase[0] + (hotMixCol + 1)*XS[0];
       const yy = retBase[1] + (hotMixCol + 1)*XS[1];
-      add('ysplitHot', [yx, yy], 'ysplitHot', 'y-duct-splitter-vertical', 'RETURN TO HOT DECK', 'up', 46);
-      add('riserHot', [yx, yy + ISO.vStep], 'riserHot', 'vertical-louvered-damper', pn('Return Air','RA') + ' DAMPER (HOT DECK)', 'left', 30);
+      add('return', [yx, yy], 'ysplitHot', 'y-duct-splitter-vertical', 'RETURN TO HOT DECK', 'up', 46);
+      add('riserH', [yx, yy + ISO.vStep], 'riserHot', 'vertical-louvered-damper', pn('Return Air','RA') + ' DAMPER (HOT DECK)', 'left', 30);
       risers.push({ col: hotMixCol + 1, dir: 'down', id: 'flow_hotRiser', origin: [yx, yy + ISO.vStep] });
     }
     let rc = 0;
@@ -149,13 +150,19 @@ function buildSchematicCore(){
     retAdd('raSensor', 'temp-humidity-probe', 'RETURN FROM SPACE');
   }
 
-  /* ----- draw order: lanes top -> bottom, columns in order ----- */
+  /* ----- draw order -----
+     Riser joints must stack: lower channel -> vertical damper -> upper
+     channel, so the deck above a riser occludes its top flange and the
+     riser occludes the rise of the deck below. Lanes barely overlap away
+     from the risers, so ranking whole lanes this way is safe; columns
+     stay in chain order via the origin tie-break. */
   const laneRank = independent
-    ? { supply:0, riser:1, return:2, hot:3 }
-    : { supply:0, hot:1, riser:2, return:3 };
+    ? { hot:0, riserH:1, return:2, riserC:3, supply:4 }
+    : { return:0, riser:1, supply:2, hot:3 };
   stations.sort((a, b)=>{
-    const r = laneRank[a.lane] - laneRank[b.lane];
-    if(r) return r;
+    const ra = laneRank[a.lane] !== undefined ? laneRank[a.lane] : 5;
+    const rb = laneRank[b.lane] !== undefined ? laneRank[b.lane] : 5;
+    if(ra !== rb) return ra - rb;
     return (a.origin[1] - b.origin[1]) || (a.origin[0] - b.origin[0]);
   });
 
