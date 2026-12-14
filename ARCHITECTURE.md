@@ -1,7 +1,13 @@
 # ARCHITECTURE — AHU Training Simulator
 
 How the simulator works on the inside, and a guide to making changes safely.
-Read this before editing. It is accurate to `V1.85` (commit `baf8e8c`).
+Read this before editing. It is accurate to `V2.00`.
+
+Since `V2.00` the schematic is drawn with the
+[squirrel-cage-fan](https://github.com/motion-mind/squirrel-cage-fan)
+**isometric animated SVG component library** (vendored in `assets/iso/`,
+inlined by the generated `js/iso-components.js`). The old flat BAS-symbol
+`GFX` dictionary is gone; see §6 for the new tile runtime.
 
 There is no framework and no build. Everything is plain ES5-ish JavaScript in
 classic `<script>` tags sharing a **global namespace**, coordinated by objects
@@ -26,7 +32,8 @@ HTML (index.html)  ──  UI layers (ahu.js, vav.js, ef.js, control-panel.js, s
 `index.html` loads scripts in this order — this **is** the dependency order:
 
 1. `core.js` — helpers + state **must load first**
-2. `setup.js`, `simulation.js`, `faults.js`, `components.js`, `schematic.js`
+2. `setup.js`, `simulation.js`, `faults.js`, `iso-components.js` (generated
+   tile catalog), `components.js`, `schematic.js`
 3. `layout-editor.js`, `ahu.js`, `vav.js`, `control-panel.js`, `ef.js`
 4. `main.js` — wires buttons, starts loops, runs initial `applyConfiguration()`
 
@@ -202,10 +209,11 @@ proof (`endSwitch`), failure → changeover with `faultTimer`, total `cfm`.
 ### Render loop — `renderAhuFrame()` (ahu.js) via `requestAnimationFrame`
 
 Throttled to one pass every **250 ms** (`loopThrottle`). Each pass re-reads
-`sim`/`config` and updates: OAT/RH/age readouts, schematic live readouts +
-flow-arrow CSS classes (`flow-running`), efficiency & fan-status grids, safeties
-area, status chips (enable dot / "RUNNING" / "SAFETY TRIP" / mobile bar), and —
-only while their tab is active — VAV box grid numbers and the EF tab.
+`sim`/`config` and updates: OAT/RH/age readouts, `updateSchematicReadouts()`
+(schematic bubbles, tile states via `isoSet`, flow ribbons), efficiency &
+fan-status grids, safeties area, status chips (enable dot / "RUNNING" /
+"SAFETY TRIP" / mobile bar), and — only while their tab is active — VAV box
+grid numbers and the EF tab.
 
 The fullscreen modal and pop-out window re-sync the schematic SVG from the main
 one every 250 ms via `syncSvgNodes(src,tgt)` (attribute + node diff/merge).
@@ -229,43 +237,89 @@ Notable anchors (id) you will touch when editing UI:
 - EF tab: `efTotalCfm`, `efSystemStatus`, `efDprA/B`, `efSwA/B`, `efRunA/B`,
   `efFltA/B`, `efGraphicContainer`, `efLeadSelect`.
 
-## 6. Config-driven schematic (`schematic.js` + `components.js`)
+## 6. Config-driven schematic (`schematic.js` + `components.js` + iso tiles)
 
-`buildSchematicCore()` computes a station list from `config` and emits one big
-SVG string into `#schematicSvg`. It branches on duct topology:
-`single` | `dual + dualDuctIndependent` (two full rows, own fans/OA/filter/coil)
-| `dual shared` (cold/hot lanes forking off one supply fan), × air system
-`return` (adds mixing dampers + return riser) vs `oa100`.
+The schematic is one master `<svg id="schematicSvg">` built by
+`buildSchematicCore()`. Every station is a **library tile** — a nested
+`<svg viewBox="0 0 512 512">` inside a positioned wrapper
+`<g id="st_<id>" class="iso-station" transform="translate(x,y)">` — chained
+along the isometric duct axis. Readout bubbles, labels, safety badges and flow
+ribbons are separate top-level groups drawn after the tiles.
 
-Each station is `{kind,x,w,id,title,cx,y}` (x/w/cx computed by the linear
-`add(...)` walker; `drawStation` places it on a duct lane). Station `id`s are
-the contract between builder and the live updater / layout editor, e.g.
-`oaIntake`, `mixbox`, `filter`, `preheat`, `supplyfan`, `cooling`/`coil1`/
-`coil2`, `reheat`, `supplydamper`, `coldDamper`/`hotDamper` (dual), `humid`,
-`discharge`, plus hot-deck prefixed variants and return `riser`. Flow arrows are
-separate `<g>`s with ids like `flow_coldSupply` whose CSS class toggles airflow.
+### Tile chaining geometry (`ISO` in components.js)
 
-- **Live values**: `updateSchematicReadouts()` writes text into per-element
-  readout groups (ids `readout_*`) and re-renders equipment state classes.
-- **Equipment art**: `components.js` `GFX` holds inline SVG symbols
-  (`damper`, `fan`, `fanSupply`, `fanReturn`, `coolingCoil`, `heatingCoil`,
-  `humidifier`, `lowLimit`, `globeValve`, `vfd`, `pump`, `filter`, …). Wrappers
-  (`damperGfx(pct,…)`, `fanGfx`, `coolingCoilGfx`, …) call `gfxWrap(name,
-  stateClasses, scale, uid, flip)`. State classes are **value-NN** (position
-  quantized to 10s via `roundTo10`) plus `active`/`inactive`/`in-alarm`; CSS for
-  those lives in `collectGfxCss()` (auto-collected into a `<style>` in `<defs>`).
-- **Theme**: symbol colors come from `components.js` `BAS`/`BAS_LIGHT`/
-  `BAS_DARK` palettes; `syncBasTheme()` picks one based on `body.theme-light`.
-  Light/dark toggle rebuilds the schematic + BAS.
+All library components share a standardized duct cross-section on a 512×512
+canvas, so tiles bolt flange-to-flange at canonical ports:
+
+| Port | Tile-local (x,y) | Meaning |
+|---|---|---|
+| `rearPort` | (165.8, 189.95) | X-run inlet (faces −X) |
+| `frontPort` | (398.4, 324.2) | X-run outlet (faces +X) |
+| `branchPort` | (113.56, 324.2) | dual-duct-splitter +Y branch outlet |
+| `bendRearPort` | (346.2, 189.95) | duct-bend-yx inlet (faces −Y) |
+| `topPort`/`botPort` | (256, 101.33) / (256, 376.73) | vertical duct openings |
+
+- Chaining step along a duct lane: `ISO.xStep = (232.6, 134.3)` per tile.
+- A riser = `y-duct-splitter-vertical` (deck mixbox) + `vertical-louvered-damper`
+  at `+ISO.vStep` (275.4) + `return-duct-splitter` at `+2×ISO.vStep` (550.8).
+- Shared dual-duct: `dual-duct-splitter` on the supply lane; hot deck starts at
+  `bendOrigin = forkOrigin + branchPort − bendRearPort` and chains along +X.
+- Independent dual-duct: cold lane, return lane (`+2×vStep`), hot lane
+  (`+xStep + 4×vStep`); the hot riser drops from a `y-duct-splitter-vertical`
+  on the return lane into the hot lane's `return-duct-splitter` mixbox.
+
+### Station list & ids
+
+`buildSchematicCore()` builds a station array `{id, tile, label, origin, lane,
+bubble, tier}` per topology, sorts into draw order (lanes top→bottom so front
+lanes occlude), and emits tiles + `readout_<id>` anchors. Key ids: `oaDamper`,
+`mixbox`, `filter`, `preheat`, `freezestat`, `supplyfan`, `cooling`/`coil1`/
+`coil2`, `reheat`, `supplydamper`, `coldDamper`/`hotDamper`, `humid`,
+`satprobe(Hot)`, `velocity`, `hiprs(Hot)`, `fork`, `bend`, `hotOaDamper`,
+`hotMixbox`, `hotFilter`, `hotFreezestat`, `hotdeckfan`, `hotdeck`,
+`returnSplit`, `ysplitHot`, `riser(Hot)`, `eadamper`, `returnfan`, `raSensor`.
+
+### Live tile control — `isoSet(el, st)` (components.js)
+
+`isoTileSvg(name, uid)` inlines a library component with all its ids/urls
+namespaced per instance (cached). `isoRegister()` caches control handles
+(airflow groups, thermal overlays, fan cells, probe displays) on the element.
+`isoSet()` then applies a **state snapshot** and skips the DOM entirely when
+the snapshot is unchanged (`el._isoKey` diff):
+
+- `frozen: seconds` — dampers: adds `.iso-frozen` + `--iso-delay`; every
+  animated part except `.airflow-line` pauses at that negative delay, which
+  maps 0–100 % open onto the library's louver keyframes (`isoDamperDelay`).
+- `paused: bool` — fans stopped: `.iso-paused` freezes all animations in place.
+- `fanDur` — seconds per revolution from live speed (`isoFanDur`).
+- `flow` (+ `flowRear/Main/Down/Plenum`) — per-group airflow visibility.
+- `alarm: 'FAULT'|'STUCK'|'NO FLOW'|'DIRTY'|…` — red badge + pulsing glow.
+- `active` — coils/humidifier thermal pulse, condensate drips, heat shimmer.
+- `texts: [[i, str]]` — live probe displays (SAT/RH, FPM) inside the tiles.
+- `cells: [{run,fail}]` — per-motor state for fan-wall cells; `isoFanPipsMarkup`
+  / `isoUpdatePips` render the M1..Mn status pips.
+
+Flow ribbons (dashed paths above each lane's roofline, groups `#flow_*`) are
+toggled from `computeFlowState()` via `updateSchematicFlow()` — the same
+semantics the old per-arrow `flow-running` classes had. Safety badges
+(`safetyBadgeSet`: FRZ / HI-PRS / AQUA) flash on the relevant probe tiles.
+
+- **Theme**: bubbles/labels use `BAS`/`BAS_LIGHT`/`BAS_DARK` palettes from
+  `components.js`; tiles are theme-independent art. Light/dark toggle rebuilds
+  the schematic.
+- **Render loop**: `renderAhuFrame()` (ahu.js, 250 ms rAF throttle) calls
+  `updateSchematicReadouts()`; the fullscreen modal and pop-out window re-sync
+  every 250–300 ms via `syncSvgNodes(src,tgt)` (class/style/text diff), which
+  is why live state is written only through class/style attributes and text.
 
 ### Layout editor (layout-editor.js)
 
-Lets a user drag stations (`attachLayoutDragging`), add custom labeled elements
-(`addCustomElement` — from `elementTypeLabels`), delete custom ones, and save
-templates. State: `layoutOverrides` (start = `factoryLayoutAdjustments` map of
-factory deviations), `customElements`, `layoutEditMode`. Templates stored under
-`ahu-layout:<name>`; export/import via JSON (`buildLayoutExport`/
-`importLayoutFromJSON`). Editor mode is entered from the schematic toolbar.
+Lets a user drag stations (`attachLayoutDragging` — top-level
+`:scope > g[id]` children only, so nested tile internals are never drag
+targets), add custom labeled iso tiles (`addCustomElement` — from
+`customElementTiles`/`elementTypeLabels`), delete custom ones, and save
+templates. State: `layoutOverrides`, `customElements`, `layoutEditMode`.
+Templates stored under `ahu-layout:<name>`; export/import via JSON.
 
 ## 7. Sensors, display twins & faults
 
@@ -406,15 +460,15 @@ surfaces it on the AHU tab.
   `digital.push` / `loopTests.push` call in `buildTerminals()` with a
   `valueFn` returning the live sim value (0–100 % / bool) — do **not** store
   actual voltages; conversions happen at meter-read time.
-- **Add a schematic station**: in `buildSchematicCore()` insert an `add(kind,w,
-  id,title)` (or `addHot`) at the correct duct position, ensure the kind has a
-  `GFX` symbol in `components.js`, give it `readout_*` handling in
-  `updateSchematicReadouts()` if it shows live numbers, and add a flow arrow if
-  air passes through it.
+- **Add a schematic station**: in `buildSchematicCore()` insert an
+  `add('lane', id, 'library-tile-name', 'LABEL', bubbleMode, tier)` at the
+  correct lane column, add its live state to the `isoSet` block of
+  `updateSchematicReadouts()` plus a `writeBubble` if it shows numbers, and
+  extend the flow ribbons if air passes through it. Tile names come from the
+  vendored library (`assets/iso/*.svg`); new upstream components are pulled in
+  by copying the file there and running `scripts/build-iso-components.py`.
 - **Add a VAV fault type**: extend `vavFaultTypesFor(box)` (faults.js) and honor
   the resulting `activeFaults['<id>'+boxNum]` key in `tickVav()`.
-- **Bump version**: update `V1.85` in `index.html`, commit
-  `chore: bump version to V1.86` (repo convention).
 
 ## 13. Testing changes
 

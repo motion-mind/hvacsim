@@ -1,33 +1,48 @@
 /* ============================================================
    LAYOUT EDITOR — drag/drop, save/load templates, export/import
+   Works on the top-level groups of the schematic SVG (station
+   tiles, labels, readout bubbles, flow ribbons, custom elements).
    ============================================================ */
-const factoryLayoutAdjustments = {
-  'oaDamperIcon_mixbox': {dx:-45.3, dy:0},
-  'oaDamperIcon_hotMixbox': {dx:-45.3, dy:0},
-  'readout_mixbox': {dx:2.1, dy:0},
-  'readout_hotMixbox': {dx:2.1, dy:0},
-  'readout_oaDamper_mixbox': {dx:-45.3, dy:0},
-  'readout_oaDamper_hotMixbox': {dx:-45.3, dy:0},
-  'readout_oaIntake': {dx:-43.6, dy:0},
-  'readout_hotOaIntake': {dx:-43.6, dy:0},
-  'lowLimitIcon_preheat': {dx:0, dy:0},
-  'vfdIcon_supply': {dx:1, dy:5.2},
-  'vfdIcon_return': {dx:3.1, dy:-2.1},
-  'raDamperIcon_mixbox': {dx:0, dy:2.1},
-  'raDamperIcon_hotMixbox': {dx:0, dy:2.1}
-};
+const factoryLayoutAdjustments = {};
 let layoutEditMode = false;
 let layoutOverrides = {...factoryLayoutAdjustments};
 let layoutDragState = null;
 let customElements = [];
 let customElementCounter = 0;
 
+/* Custom elements are spare library tiles parked anywhere on the
+   canvas. type -> ISO_SVGS key, rendered at ~40% tile size. */
+const customElementTiles = {
+  tempProbe:        {tile:'temp-humidity-probe',        size:150},
+  staticProbe:      {tile:'high-static-pressure-probe', size:150},
+  lowStaticProbe:   {tile:'low-static-pressure-probe',  size:150},
+  freezestat:       {tile:'freezestat-probe',           size:150},
+  velocity:         {tile:'air-velocity-sensor',        size:150},
+  duct:             {tile:'duct-section',               size:150},
+  yduct:            {tile:'y-duct-section',             size:150},
+  vduct:            {tile:'vertical-duct-section',      size:150},
+  damper:           {tile:'louvered-damper',            size:150},
+  vdamper:          {tile:'vertical-louvered-damper',   size:150},
+  filter:           {tile:'filter-bank',                size:150},
+  coldCoil:         {tile:'cold-coil',                  size:150},
+  heatCoil:         {tile:'reheat-coil',                size:150},
+  supplyFan:        {tile:'supply-fan',                 size:150},
+  returnFan:        {tile:'return-fan',                 size:150},
+  fanWall:          {tile:'fan-wall',                   size:150},
+  bend:             {tile:'duct-bend-yx',               size:150},
+  ysplit:           {tile:'y-duct-splitter-vertical',   size:150},
+  returnSplit:      {tile:'return-duct-splitter',       size:150},
+  dualSplit:        {tile:'dual-duct-splitter',         size:150}
+};
 const elementTypeLabels = {
-  sensorTemp:'Temperature Sensor', sensorHumidity:'Humidity Sensor', sensorPressure:'Pressure Sensor',
-  sensorStaticPressure:'Static Pressure Sensor', sensorFlow:'Flow Sensor',
-  gateValve:'Gate Valve', ballValve:'Ball Valve', butterflyValve:'Butterfly Valve',
-  alarmStatus:'Alarm', faultStatus:'Fault', manualOverride:'Manual Override', outOfService:'Out of Service',
-  thermalWheel:'Energy Recovery Wheel', ductSection:'Ductwork Section'
+  tempProbe:'Temp / Humidity Probe', staticProbe:'High Static Probe', lowStaticProbe:'Low Static Probe',
+  freezestat:'Freezestat Grid', velocity:'Air Velocity Sensor',
+  duct:'Duct Section', yduct:'Blank Duct (Y run)', vduct:'Vertical Duct',
+  damper:'Louvered Damper', vdamper:'Vertical Louvered Damper',
+  filter:'Filter Bank', coldCoil:'Cooling Coil', heatCoil:'Heating / Reheat Coil',
+  supplyFan:'Supply Fan', returnFan:'Return Fan', fanWall:'Fan Wall',
+  bend:'90° Duct Bend (Y to X)', ysplit:'Y Splitter (vertical drop)',
+  returnSplit:'Return Duct Splitter', dualSplit:'Dual Duct Splitter'
 };
 function describeElementType(type){ return elementTypeLabels[type] || type; }
 
@@ -60,10 +75,12 @@ function applyAllLayoutOverrides(){
 function addCustomElement(type){
   const svg = document.getElementById('schematicSvg');
   if(!svg) return;
+  const def = customElementTiles[type];
+  if(!def) return;
   const vb = svg.viewBox.baseVal;
   const cascade = customElementCounter % 6;
-  const x = (vb.width||1400)/2 - 120 + cascade*40;
-  const y = (vb.height||380)/2 + cascade*22;
+  const x = vb.x + (vb.width||1400)/2 - 120 + cascade*40;
+  const y = vb.y + (vb.height||380)/2 + cascade*22;
   customElementCounter++;
   const uid = 'custom_'+type+'_'+Date.now()+'_'+customElementCounter;
   customElements.push({uid, type, x, y});
@@ -80,12 +97,15 @@ function renderCustomElements(){
   if(!svg) return;
   svg.querySelectorAll('[data-custom-el]').forEach(el=>el.remove());
   customElements.forEach(ce=>{
+    const def = customElementTiles[ce.type];
+    if(!def) return;
     const g = document.createElementNS('http://www.w3.org/2000/svg','g');
     g.setAttribute('id', ce.uid);
     g.setAttribute('data-custom-el','1');
     g.setAttribute('transform','translate('+ce.x+','+ce.y+')');
     g.style.cursor = layoutEditMode? 'move':'default';
-    g.innerHTML = gfxWrap(ce.type, '', 1.7);
+    g.innerHTML = isoTileSvg(def.tile, ce.uid, def.size)
+      + '<text class="iso-label" x="'+(def.size/2)+'" y="'+(def.size+12)+'" text-anchor="middle">'+describeElementType(ce.type).toUpperCase()+'</text>';
     svg.appendChild(g);
     g.ondblclick = layoutEditMode? (evt)=>{ evt.preventDefault(); evt.stopPropagation(); removeCustomElement(ce.uid); } : null;
   });
@@ -135,7 +155,9 @@ function attachLayoutDragging(){
     svg.addEventListener('pointerleave', layoutDragEnd);
     svg._layoutBound = true;
   }
-  svg.querySelectorAll('g[id]').forEach(el=>{
+  // Only the schematic's own top-level groups are draggable; nested
+  // groups inside library tiles are not layout targets.
+  svg.querySelectorAll(':scope > g[id]').forEach(el=>{
     el.style.cursor = layoutEditMode? 'move':'';
     el.onpointerdown = layoutEditMode? (evt)=>layoutDragStart(evt, el, svg) : null;
     if(el.hasAttribute('data-custom-el')){ el.ondblclick = layoutEditMode? (evt)=>{ evt.preventDefault(); evt.stopPropagation(); removeCustomElement(el.id); } : null; }
@@ -183,45 +205,45 @@ async function deleteLayoutTemplate(key){
 
 function describeElementId(id){
   const prefixMap = [
-    ['hotOaIntake','Hot Deck Outside Air Intake'],
-    ['oaIntake','Outside Air Intake'],
-    ['hotFilter','Hot Deck Filter Bank'],
-    ['filterIcon','Filter Bank'],
-    ['oaDamperIcon','Outside Air (OA) Damper'],
-    ['raDamperIcon_hotMixbox','Hot Deck Mixed Air (RA) Damper'],
-    ['raDamperIcon','Mixed Air (RA) Damper'],
-    ['eaDamperIcon','Exhaust Air (EA) Damper'],
-    ['supplyDamperIcon_coldDamper','Cold Deck Regulating Damper'],
-    ['supplyDamperIcon_hotDamper','Hot Deck Regulating Damper'],
-    ['supplyDamperIcon','Supply Duct Damper'],
-    ['coilIcon_preheat','Preheat Coil'],
-    ['coilIcon_cooling','Cooling Coil'],
-    ['coilIcon_hotdeck','Hot Deck Heating Coil'],
-    ['coilIcon_reheat','Reheat Coil'],
-    ['coilIcon','Coil'],
-    ['fanicon_hotdeck','Hot Deck Fan'],
-    ['fanicon_supply','Supply Fan'],
-    ['fanicon_return','Return Fan'],
-    ['humidIcon','Steam Humidifier'],
-    ['lowLimitIcon_hotFilter','Hot Deck Freezestat'],
-    ['lowLimitIcon','Freezestat (Low Limit)'],
-    ['boosterPumpIcon','Preheat Booster Pump'],
-    ['aquastatIcon','Aquastat'],
-    ['vfdIcon_hotdeck','Hot Deck Fan VFD'],
-    ['vfdIcon_supply','Supply Fan VFD'],
-    ['vfdIcon_return','Return Fan VFD'],
-    ['readout_hotOaIntake','Hot Deck OA Intake Info Box'],
-    ['readout_hotMixbox','Hot Deck Mixing Box Info Box'],
-    ['readout_hotFilter','Hot Deck Filter Info Box'],
-    ['readout_hotdeckfan','Hot Deck Fan Info Box'],
-    ['readout_hotdeck','Hot Deck Coil Info Box'],
-    ['readout_hotDamper','Hot Deck Damper Info Box'],
-    ['readout_hotdischarge','Hot Deck Discharge Info Box'],
-    ['readout_coldDamper','Cold Deck Damper Info Box'],
-    ['readout_returnfan','Return Fan Info Box'],
-    ['readout_raSensor','Return Air Temperature Sensor Info Box'],
-    ['readout_exhaust','Exhaust Air Info Box'],
-    ['readout_','Info Box']
+    ['st_oaDamper','Outside Air (OA) Intake Damper'],
+    ['st_hotOaDamper','Hot Deck OA Intake Damper'],
+    ['st_mixbox','Mixing Box (Y Splitter)'],
+    ['st_hotMixbox','Hot Deck Mixing Box'],
+    ['st_filter','Filter Bank'],
+    ['st_hotFilter','Hot Deck Filter Bank'],
+    ['st_preheat','Preheat Coil'],
+    ['st_freezestat','Freezestat Probe'],
+    ['st_hotFreezestat','Hot Deck Freezestat Probe'],
+    ['st_supplyfan','Supply Fan'],
+    ['st_hotdeckfan','Hot Deck Fan'],
+    ['st_returnfan','Return Fan'],
+    ['st_cooling','Cooling Coil'],
+    ['st_coil1','Cooling Coil 1'],
+    ['st_coil2','Cooling Coil 2'],
+    ['st_reheat','Reheat Coil'],
+    ['st_hotdeck','Hot Deck Heating Coil'],
+    ['st_supplydamper','Supply Duct Damper'],
+    ['st_coldDamper','Cold Deck Damper'],
+    ['st_hotDamper','Hot Deck Damper'],
+    ['st_eadamper','Exhaust Air (EA) Damper'],
+    ['st_riserHot','Hot Deck Return Air Damper (Riser)'],
+    ['st_riser','Return Air Damper (Riser)'],
+    ['st_humid','Steam Humidifier'],
+    ['st_satprobeHot','Hot Deck Discharge Probe'],
+    ['st_satprobe','Discharge Temp/Humidity Probe'],
+    ['st_velocity','Air Velocity Station'],
+    ['st_hiprsHot','Hot Deck High Static Probe'],
+    ['st_hiprs','High Static Probe'],
+    ['st_fork','Dual Duct Splitter'],
+    ['st_bend','Hot Deck Takeoff Bend'],
+    ['st_returnSplit','Return / Exhaust Splitter'],
+    ['st_ysplitHot','Return Drop to Hot Deck'],
+    ['st_raSensor','Return Air T/RH Probe'],
+    ['st_','Equipment Tile'],
+    ['lbl_','Station Label'],
+    ['readout_','Info Bubble'],
+    ['flow_','Airflow Ribbon'],
+    ['safety_','Safety Trip Badge']
   ];
   for(const [prefix,label] of prefixMap){ if(id.indexOf(prefix)===0) return label; }
   return id;

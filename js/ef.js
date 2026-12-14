@@ -1,6 +1,70 @@
 /* ============================================================
-   EXHAUST FAN TAB — rendering
+   EXHAUST FAN TAB — rendering (isometric library tiles)
+   EF-1 lead/lag: two fan lanes (damper -> fan -> exhaust).
+   The graphic builds once per configuration; frames only push
+   live state into the tiles via isoSet().
    ============================================================ */
+const EF_TILE = 118;
+const EF_F = EF_TILE / 512;
+
+function buildEfGraphic(){
+  const el = document.getElementById('efGraphicContainer');
+  if(!el || !sim.ef) return;
+  const step = [232.6 * EF_F, 134.3 * EF_F];
+  const laneA = [26, 16];
+  const laneB = [26, 16 + 150];
+  let s = '';
+  [['A', laneA], ['B', laneB]].forEach(([tag, base])=>{
+    const dmpUid = 'efDmp' + tag, fanUid = 'efFan' + tag;
+    s += '<g id="efDmpWrap' + tag + '" class="iso-station" transform="translate(' + base[0] + ',' + base[1] + ')">'
+      + isoTileSvg('louvered-damper', dmpUid, EF_TILE)
+      + '<g class="iso-overlay" pointer-events="none">' + isoBadgeMarkup() + '</g></g>';
+    s += '<g id="efFanWrap' + tag + '" class="iso-station" transform="translate(' + (base[0]+step[0]) + ',' + (base[1]+step[1]) + ')">'
+      + isoTileSvg('supply-fan', fanUid, EF_TILE)
+      + '<g class="iso-overlay" pointer-events="none">' + isoBadgeMarkup() + '</g></g>';
+    // end-switch badge anchored above the damper
+    s += '<g id="efSwBadge' + tag + '" transform="translate(' + (base[0] + 256*EF_F) + ',' + (base[1] + 40*EF_F) + ')">'
+      + '<rect x="-17" y="-8" width="34" height="14" rx="3" class="ef-sw-bg"/>'
+      + '<text x="0" y="2.5" class="ef-sw-txt" text-anchor="middle">SW ' + tag + '</text></g>';
+    s += '<text class="iso-label" x="' + (base[0] + 256*EF_F) + '" y="' + (base[1] + EF_TILE + 12) + '" text-anchor="middle">DMP ' + tag + ' <tspan id="efDmpPct' + tag + '">0%</tspan></text>';
+    s += '<text class="iso-label" x="' + (base[0] + step[0] + 256*EF_F) + '" y="' + (base[1] + step[1] + EF_TILE + 12) + '" text-anchor="middle">EF-' + tag + '</text>';
+  });
+  // exhaust stub arrows on the right of each fan
+  const exitA = [laneA[0] + 2*step[0] + 118, laneA[1] + 2*step[1] + 60];
+  const exitB = [laneB[0] + 2*step[0] + 118, laneB[1] + 2*step[1] + 60];
+  s += '<g id="efFlowA" class="flow-zone"><path class="flow-ribbon" d="M ' + exitA[0] + ' ' + exitA[1] + ' L ' + (exitA[0]+34) + ' ' + (exitA[1]+20) + '"/></g>';
+  s += '<g id="efFlowB" class="flow-zone"><path class="flow-ribbon" d="M ' + exitB[0] + ' ' + exitB[1] + ' L ' + (exitB[0]+34) + ' ' + (exitB[1]+20) + '"/></g>';
+  s += '<text class="iso-label" x="' + (exitA[0] + 40) + '" y="' + (exitA[1] + 8) + '">EXH</text>';
+  s += '<text class="iso-label" x="' + (exitB[0] + 40) + '" y="' + (exitB[1] + 8) + '">EXH</text>';
+  const w = 320, h = 330;
+  el.innerHTML = '<svg viewBox="0 0 ' + w + ' ' + h + '" width="100%" style="display:block;">'
+    + '<text x="8" y="' + (laneA[1] + 60) + '" class="iso-label">FROM</text>'
+    + '<text x="8" y="' + (laneA[1] + 72) + '" class="iso-label">VAVs</text>'
+    + '<path d="M 30 ' + (laneA[1] + 66) + ' L ' + (laneA[0] + 20) + ' ' + (laneA[1] + 74) + '" class="ef-duct-line"/>'
+    + '<path d="M 30 ' + (laneA[1] + 66) + ' L ' + (laneB[0] + 20) + ' ' + (laneB[1] + 74) + '" class="ef-duct-line"/>'
+    + s + '</svg>';
+  el.dataset.efBuilt = '1';
+}
+
+function updateEfGraphic(){
+  const ef = sim.ef;
+  if(!ef) return;
+  [['A', ef.fanA], ['B', ef.fanB]].forEach(([tag, fan])=>{
+    const dmpEl = document.getElementById('efDmpWrap' + tag);
+    const fanEl = document.getElementById('efFanWrap' + tag);
+    isoSet(dmpEl, { frozen: isoDamperDelay(fan.damperPos), flow: fan.run && !fan.fail,
+      alarm: (tag==='A' ? activeFaults.efDprAFail : activeFaults.efDprBFail) ? 'STUCK' : null });
+    isoSet(fanEl, { paused: !fan.run || fan.fail, flow: fan.run && !fan.fail,
+      alarm: fan.fail ? 'FAULT' : null });
+    const badge = document.getElementById('efSwBadge' + tag);
+    if(badge) badge.classList.toggle('sw-made', !!fan.endSwitch);
+    const pct = document.getElementById('efDmpPct' + tag);
+    if(pct) pct.textContent = fmt(fan.damperPos, 0) + '%';
+    const flow = document.getElementById('efFlow' + tag);
+    if(flow) flow.classList.toggle('flow-running', !!(fan.run && !fan.fail && fan.damperPos > 5));
+  });
+}
+
 function renderExhaustFanTab(){
   const el = document.getElementById('efGraphicContainer');
   if(!el || !sim.ef) return;
@@ -34,65 +98,6 @@ function renderExhaustFanTab(){
   const da = document.getElementById('btnToggleFltDprA'); if(da) da.classList.toggle('danger', !!activeFaults.efDprAFail);
   const db = document.getElementById('btnToggleFltDprB'); if(db) db.classList.toggle('danger', !!activeFaults.efDprBFail);
 
-  const activeColor = 'var(--green)';
-  const flowColor = 'var(--cyan)';
-  const angleA = 90 - (ef.fanA.damperPos / 100) * 90;
-  const angleB = 90 - (ef.fanB.damperPos / 100) * 90;
-
-  function fanStatus(fan){ return fan.fail ? 'in-alarm' : (fan.run ? 'active' : ''); }
-
-  const fanAGfx = gfxWrap('fan', fanStatus(ef.fanA), 0.85);
-  const fanBGfx = gfxWrap('fan', fanStatus(ef.fanB), 0.85);
-
-  const svg = `<svg viewBox="0 0 360 220" width="100%">
-    <defs>
-      <style>${collectGfxCss(['fan'])}</style>
-      <marker id="arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
-        <path d="M 0 0 L 10 5 L 0 10 z" fill="${flowColor}"/>
-      </marker>
-    </defs>
-    <text x="10" y="100" font-family="Arial" font-size="8" fill="var(--text-dim)" font-weight="bold">FROM EXHAUST VAVs</text>
-    <rect x="10" y="110" width="70" height="20" fill="var(--duct)" stroke="var(--line)" stroke-width="1.3"/>
-    <path d="M 80,110 L 110,70 L 140,70" fill="none" stroke="var(--line)" stroke-width="1.3"/>
-    <path d="M 80,130 L 110,170 L 140,170" fill="none" stroke="var(--line)" stroke-width="1.3"/>
-    <text x="110" y="44" font-family="Arial" font-size="8" fill="var(--text-dim)" font-weight="bold">FAN A PATH</text>
-    <rect x="110" y="50" width="130" height="20" fill="var(--duct)" stroke="var(--line)" stroke-width="1.3"/>
-    <g transform="translate(135, 60)">
-      <rect x="-10" y="-10" width="20" height="20" fill="none" stroke="var(--line)" stroke-dasharray="2 2" stroke-width="1"/>
-      <line x1="-9" y1="0" x2="9" y2="0" stroke="${ef.fanA.damperPos > 5 ? activeColor : 'var(--text)'}" stroke-width="1.5" transform="rotate(${angleA})"/>
-    </g>
-    <text x="120" y="82" font-family="Arial" font-size="7.5" fill="var(--text-faint)">DMP A: ${fmt(ef.fanA.damperPos,0)}%</text>
-    <g transform="translate(170, 48)">
-      <circle cx="0" cy="5" r="2" fill="var(--text)"/><circle cx="15" cy="5" r="2" fill="var(--text)"/>
-      <line x1="0" y1="5" x2="13" y2="${ef.fanA.endSwitch ? 5 : -2}" stroke="${ef.fanA.endSwitch ? activeColor : 'var(--text)'}" stroke-width="1.5"/>
-      <text x="-5" y="-3" font-family="Arial" font-size="6.5" fill="var(--text-faint)">SW A</text>
-    </g>
-    <g transform="translate(215, 60)">${fanAGfx}</g>
-    <text x="206" y="82" font-family="Arial" font-size="7.5" fill="var(--text-faint)" font-weight="bold">EF-A</text>
-    ${ef.fanA.fail ? '<circle cx="215" cy="60" r="16" fill="none" stroke="var(--red)" stroke-width="2" stroke-dasharray="3 3"/>' : ''}
-    <text x="110" y="196" font-family="Arial" font-size="8" fill="var(--text-dim)" font-weight="bold">FAN B PATH</text>
-    <rect x="110" y="150" width="130" height="20" fill="var(--duct)" stroke="var(--line)" stroke-width="1.3"/>
-    <g transform="translate(135, 160)">
-      <rect x="-10" y="-10" width="20" height="20" fill="none" stroke="var(--line)" stroke-dasharray="2 2" stroke-width="1"/>
-      <line x1="-9" y1="0" x2="9" y2="0" stroke="${ef.fanB.damperPos > 5 ? activeColor : 'var(--text)'}" stroke-width="1.5" transform="rotate(${angleB})"/>
-    </g>
-    <text x="120" y="145" font-family="Arial" font-size="7.5" fill="var(--text-faint)">DMP B: ${fmt(ef.fanB.damperPos,0)}%</text>
-    <g transform="translate(170, 148)">
-      <circle cx="0" cy="5" r="2" fill="var(--text)"/><circle cx="15" cy="5" r="2" fill="var(--text)"/>
-      <line x1="0" y1="5" x2="13" y2="${ef.fanB.endSwitch ? 5 : -2}" stroke="${ef.fanB.endSwitch ? activeColor : 'var(--text)'}" stroke-width="1.5"/>
-      <text x="-5" y="-3" font-family="Arial" font-size="6.5" fill="var(--text-faint)">SW B</text>
-    </g>
-    <g transform="translate(215, 160)">${fanBGfx}</g>
-    <text x="206" y="182" font-family="Arial" font-size="7.5" fill="var(--text-faint)" font-weight="bold">EF-B</text>
-    ${ef.fanB.fail ? '<circle cx="215" cy="160" r="16" fill="none" stroke="var(--red)" stroke-width="2" stroke-dasharray="3 3"/>' : ''}
-    <path d="M 240,60 L 270,60 L 290,40 L 320,40" fill="none" stroke="var(--line)" stroke-width="1.3"/>
-    <path d="M 240,160 L 270,160 L 290,180 L 320,180" fill="none" stroke="var(--line)" stroke-width="1.3"/>
-    <rect x="320" y="25" width="20" height="30" fill="var(--duct)" stroke="var(--line)" stroke-width="1.3"/>
-    <rect x="320" y="165" width="20" height="30" fill="var(--duct)" stroke="var(--line)" stroke-width="1.3"/>
-    <text x="312" y="20" font-family="Arial" font-size="7.5" fill="var(--text-faint)">EXHAUST A</text>
-    <text x="312" y="205" font-family="Arial" font-size="7.5" fill="var(--text-faint)">EXHAUST B</text>
-    ${ef.fanA.run ? '<path d="M 260,60 L 270,60 L 285,45" fill="none" stroke="'+flowColor+'" stroke-width="2" stroke-linecap="round"/><path d="M 330,40 L 330,28" fill="none" stroke="'+flowColor+'" stroke-width="2" marker-end="url(#arrow)" stroke-linecap="round"/>' : ''}
-    ${ef.fanB.run ? '<path d="M 260,160 L 270,160 L 285,175" fill="none" stroke="'+flowColor+'" stroke-width="2" stroke-linecap="round"/><path d="M 330,180 L 330,168" fill="none" stroke="'+flowColor+'" stroke-width="2" marker-end="url(#arrow)" stroke-linecap="round"/>' : ''}
-  </svg>`;
-  el.innerHTML = svg;
+  if(el.dataset.efBuilt !== '1') buildEfGraphic();
+  updateEfGraphic();
 }

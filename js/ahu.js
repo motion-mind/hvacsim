@@ -469,31 +469,5 @@ function renderAhuFrame(){
   const econDot = document.getElementById('econActiveDot'); if(econDot) econDot.classList.toggle('on', sim.economizerActive);
   const dehumidDot = document.getElementById('dehumidActiveDot'); if(dehumidDot) dehumidDot.classList.toggle('warn', sim.dehumidActive);
   const humidDot = document.getElementById('humidActiveDot'); if(humidDot) humidDot.classList.toggle('blue', sim.humidActive);
-  const svgEl = document.getElementById('schematicSvg');
-  if(svgEl){
-    const sfRun = (config.ductType==='dual' && config.dualDuctIndependent) ? (sim.wantRunCold && sim.supplyFanPct > 5) : (sim.enabled && !tripped && sim.supplyFanPct > 5);
-    const hdRun = (config.ductType==='dual' && config.dualDuctIndependent) ? (sim.wantRunHot && sim.hotDeckFanPct > 5) : (config.ductType==='dual' ? sfRun : (sim.enabled && !tripped && sim.hotDeckFanPct > 5));
-    const rfFanRun = config.returnFanCount > 0 ? (sim.wantRunCold || sim.wantRunHot) && sim.returnFanPct > 5 : false;
-    const rfRun = config.returnFanCount > 0 ? rfFanRun : sfRun;
-    const supplyDamperOpen = config.driveType==='starter' ? (sim.supplyDamperPos >= 5) : true;
-    const coldDamperOpen = config.ductType==='dual' ? (sim.coldDeckDamperPos >= 5) : true;
-    const hotDamperOpen = config.ductType==='dual' ? (sim.hotDeckDamperPos >= 5) : true;
-    const raDamperOpen = (sim.raDamperPos >= 5);
-    const hotRaDamperOpen = (sim.hotRaDamperPos >= 5);
-
-    const preForkEl = svgEl.querySelector('#flow_preForkSupply'); if(preForkEl) preForkEl.classList.toggle('flow-running', sfRun && supplyDamperOpen);
-    const coldSupplyEl = svgEl.querySelector('#flow_coldSupply'); if(coldSupplyEl) coldSupplyEl.classList.toggle('flow-running', sfRun && (config.ductType==='dual' ? coldDamperOpen : supplyDamperOpen));
-    const coldSplitterEl = svgEl.querySelector('#flow_coldSplitter'); if(coldSplitterEl) coldSplitterEl.classList.toggle('flow-running', sfRun && (config.ductType==='dual' ? coldDamperOpen : supplyDamperOpen));
-    const hotSupplyEl = svgEl.querySelector('#flow_hotSupply'); if(hotSupplyEl) hotSupplyEl.classList.toggle('flow-running', hdRun && hotDamperOpen);
-    const hotSplitterEl = svgEl.querySelector('#flow_hotSplitter'); if(hotSplitterEl) hotSplitterEl.classList.toggle('flow-running', hdRun && hotDamperOpen);
-    const coldRiserEl = svgEl.querySelector('#flow_coldRiser'); if(coldRiserEl) coldRiserEl.classList.toggle('flow-running', rfRun && raDamperOpen);
-    const hotRiserEl = svgEl.querySelector('#flow_hotRiser'); if(hotRiserEl) hotRiserEl.classList.toggle('flow-running', rfRun && hotRaDamperOpen);
-    const returnMainRun = config.returnFanCount > 0 ? rfRun : (rfRun && raDamperOpen);
-    const returnEl = svgEl.querySelector('#flow_returnMain'); if(returnEl) returnEl.classList.toggle('flow-running', returnMainRun);
-    const eaDamperOpen = config.includeEa && (sim.eaDamperPos >= 5);
-    const returnExhaustEl = svgEl.querySelector('#flow_returnExhaust'); if(returnExhaustEl) returnExhaustEl.classList.toggle('flow-running', rfRun && eaDamperOpen);
-    const coldStubEl = svgEl.querySelector('#flow_coldSupplyStub'); if(coldStubEl) coldStubEl.classList.toggle('flow-running', sfRun && (config.ductType==='dual' ? coldDamperOpen : supplyDamperOpen));
-    const hotStubEl = svgEl.querySelector('#flow_hotSupplyStub'); if(hotStubEl) hotStubEl.classList.toggle('flow-running', hdRun && hotDamperOpen);
-  }
   requestAnimationFrame(loopThrottle);
 }
