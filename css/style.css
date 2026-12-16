@@ -261,9 +261,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 .readout.alarm .rval{color:var(--red);}
 
 .schematic-wrap{background:#000000;border:1px solid var(--line-soft);border-radius:8px;padding:16px;overflow:hidden;box-shadow:inset 0 0 0 1px #000;}
-#schematicSvg{display:block;width:100%;height:auto;cursor:grab;overflow:hidden;user-select:none;
-  background:radial-gradient(ellipse 90% 70% at 45% 30%, #1c2530 0%, #11181f 55%, #0a0e13 100%);}
-body.theme-light #schematicSvg{background:radial-gradient(ellipse 90% 70% at 45% 30%, #eef2f6 0%, #dde4eb 55%, #c9d3dd 100%);}
+#schematicSvg{display:block;width:100%;height:auto;cursor:grab;overflow:hidden;user-select:none;background:var(--bg);}
 svg text{font-family:'Arial',sans-serif;}
 
 table.sp{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:12.5px;}
@@ -449,87 +447,40 @@ details.panel-collapsible[open] summary{margin-bottom:14px;}
   .schem-modal-content{max-height:100vh;border-radius:0;}
 }
 
-/* ============================================================
-   ISO TILE CONTROL — squirrel-cage-fan library runtime
-   ============================================================ */
-.iso-station{ }
-.iso-tile-svg{display:block;}
+.flow-fwd, .flow-rev{ opacity:0; transition:opacity 0.6s ease-in-out; }
+.flow-fwd.flow-running, .flow-rev.flow-running{ opacity:1; }
 
-/* Dampers: every animated part freezes at the shared negative
-   --iso-delay (louver position), except the airflow dash movement
-   which keeps running while air actually flows. */
-.iso-frozen *:not(.airflow-line){
-  animation-play-state:paused !important;
-  animation-delay:var(--iso-delay, 0s) !important;
+.flow-arrow{ fill:#98a4ae; animation:flowArrowStep 1.2s linear infinite; animation-play-state:paused; }
+.flow-arrow-rev{ fill:#98a4ae; animation:flowArrowStepRev 1.2s linear infinite; animation-play-state:paused; }
+.flow-arrow-down{ fill:#98a4ae; animation:flowArrowDown 1.2s linear infinite; animation-play-state:paused; }
+.flow-arrow-up{ fill:#98a4ae; animation:flowArrowUp 1.2s linear infinite; animation-play-state:paused; }
+.flow-running .flow-arrow,
+.flow-running .flow-arrow-rev,
+.flow-running .flow-arrow-down,
+.flow-running .flow-arrow-up{ animation-play-state:running; }
+
+@keyframes flowArrowStep{
+  0%{ opacity:0.15; transform:translateX(0); }
+  25%{ opacity:0.85; }
+  75%{ opacity:0.85; }
+  100%{ opacity:0.15; transform:translateX(36px); }
 }
-/* Fans / pumps stopped: freeze everything in place. */
-.iso-paused *{animation-play-state:paused !important;}
-/* Lane has no airflow: hide the tile's internal airflow groups. */
-.iso-flow-off .airflow-group{display:none !important;}
-
-.iso-alarm > .iso-tile-svg{animation:isoAlarmPulse 1s ease-in-out infinite;}
-@keyframes isoAlarmPulse{
-  0%,100%{ filter:drop-shadow(0 0 2px rgba(229,72,77,.55)); }
-  50%{ filter:drop-shadow(0 0 11px rgba(229,72,77,.95)); }
+@keyframes flowArrowStepRev{
+  0%{ opacity:0.15; transform:translateX(0); }
+  25%{ opacity:0.85; }
+  75%{ opacity:0.85; }
+  100%{ opacity:0.15; transform:translateX(-36px); }
 }
-.iso-dirty > .iso-tile-svg{ filter:sepia(.5) saturate(1.6) brightness(.72); }
-.iso-commfail > .iso-tile-svg{ opacity:.3; filter:grayscale(.85); }
-
-.iso-badge-bg{ fill:#b02418; stroke:#ff8a80; stroke-width:1; }
-.iso-badge-txt{ fill:#fff; font:700 12px 'JetBrains Mono', monospace; letter-spacing:.06em; }
-
-.iso-label{ fill:var(--text-dim); font:600 9.5px Arial, sans-serif; letter-spacing:.04em; }
-
-.iso-pips .pip-dot{ fill:#576270; stroke:#0b0e13; stroke-width:1; }
-.iso-pips .pip-run{ fill:var(--green); }
-.iso-pips .pip-fail{ fill:var(--red); }
-.iso-pips .pip-txt{ fill:#0b0e13; font:700 6.5px 'JetBrains Mono', monospace; }
-
-.iso-vfd-box{ fill:var(--panel-inset); stroke:var(--line); stroke-width:1; }
-.iso-vfd-fill{ fill:#2f9e44; opacity:.85; }
-.iso-vfd-wave{ fill:none; stroke:#0b0e13; stroke-width:1.1; }
-.iso-vfd-on .iso-vfd-wave{ animation:isoVfdWave 1s linear infinite; }
-@keyframes isoVfdWave{ 0%{stroke-dashoffset:0;} 100%{stroke-dashoffset:-12;} }
-.iso-vfd-on .iso-vfd-wave{ stroke-dasharray:3 3; }
-.iso-vfd-lbl{ fill:var(--text-dim); font:600 7px 'JetBrains Mono', monospace; }
-
-.iso-pump-body{ fill:#1d2b38; stroke:var(--line); stroke-width:1; }
-.iso-pump-imp{ fill:#659dc5; stroke:#0b0e13; stroke-width:.8; transform-box:fill-box; transform-origin:center; }
-.pump-run .iso-pump-body{ fill:#245c39; }
-.pump-run .iso-pump-imp{ animation:spin 1.2s linear infinite; }
-.pump-fail .iso-pump-body{ fill:#7a2a2c; animation:isoAlarmPulse 1s ease-in-out infinite; }
-
-.steam-pipe{ stroke:#b5651d; stroke-width:2.4; fill:none; stroke-linecap:round; }
-.steam-wisps{ opacity:0; transition:opacity .5s; }
-.steam-on .steam-wisps{ opacity:1; }
-.steam-wisp{ fill:none; stroke:#bcd3e8; stroke-width:2; stroke-linecap:round; opacity:0; }
-.steam-on .steam-wisp{ animation:steamRise 1.6s ease-in infinite; }
-.steam-on .wisp1{ animation-delay:.5s; }
-.steam-on .wisp2{ animation-delay:1s; }
-@keyframes steamRise{ 0%{opacity:0; transform:translateY(4px);} 30%{opacity:.9;} 100%{opacity:0; transform:translateY(-10px);} }
-
-.iso-safety-bg{ fill:var(--panel-inset); stroke:var(--line); stroke-width:1; }
-.iso-safety-txt{ fill:var(--text-dim); font:700 9px Arial, sans-serif; }
-.iso-safety.tripped .iso-safety-bg{ animation:safetyFlash 1s infinite; stroke:#ffb3ad; }
-.iso-safety.tripped .iso-safety-txt{ fill:#fff; }
-@keyframes safetyFlash{ 0%,100%{ fill:#e74c3c; } 50%{ fill:#c0392b; } }
-
-.ef-sw-bg{ fill:var(--panel-inset); stroke:var(--line); stroke-width:1; }
-.ef-sw-txt{ fill:var(--text-dim); font:700 7.5px 'JetBrains Mono', monospace; }
-.sw-made .ef-sw-bg{ fill:#245c39; stroke:var(--green); }
-.sw-made .ef-sw-txt{ fill:#d7ffe6; }
-.ef-duct-line{ stroke:var(--line); stroke-width:1.4; fill:none; }
-
-/* Flow ribbons ride just above each duct lane's roofline. */
-.flow-ribbon{
-  fill:none; stroke:#56b8e6; stroke-width:3; stroke-linecap:round;
-  stroke-dasharray:14 20; opacity:0; transition:opacity .35s;
-  animation:isoFlowMove .9s linear infinite; animation-play-state:paused;
+@keyframes flowArrowDown{
+  0%{ opacity:0.15; transform:translateY(0); }
+  25%{ opacity:0.85; }
+  75%{ opacity:0.85; }
+  100%{ opacity:0.15; transform:translateY(36px); }
 }
-.flow-ribbon-rev{ animation-name:isoFlowMoveRev; }
-.flow-tip{ fill:#56b8e6; opacity:0; transition:opacity .35s; }
-g.flow-running .flow-ribbon{ animation-play-state:running; opacity:.95; }
-g.flow-running .flow-tip{ opacity:.95; }
-@keyframes isoFlowMove{ from{ stroke-dashoffset:34; } to{ stroke-dashoffset:0; } }
-@keyframes isoFlowMoveRev{ from{ stroke-dashoffset:0; } to{ stroke-dashoffset:34; } }
+@keyframes flowArrowUp{
+  0%{ opacity:0.15; transform:translateY(0); }
+  25%{ opacity:0.85; }
+  75%{ opacity:0.85; }
+  100%{ opacity:0.15; transform:translateY(-36px); }
+}
 

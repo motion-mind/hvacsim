@@ -119,70 +119,81 @@ function populateVavTermBoxSelect(){
   sel.innerHTML = opts;
 }
 
-/* VAV box diagrams are small isometric tile chains from the
-   squirrel-cage-fan library. Live state is pushed in via isoSet(). */
-const VAV_TILE = 64;
-const VAV_STEP = [232.6 * (VAV_TILE/512), 134.3 * (VAV_TILE/512)];
-
-function _vavTile(tile, uid, x, y, label){
-  return '<g id="'+uid+'" class="iso-station" transform="translate('+x+','+y+')">'
-    + isoTileSvg(tile, uid, VAV_TILE)
-    + '<g class="iso-overlay" pointer-events="none">'+isoBadgeMarkup()+'</g>'
-    + (label ? '<text class="iso-label" x="'+(VAV_TILE/2)+'" y="'+(VAV_TILE+9)+'" text-anchor="middle">'+label+'</text>' : '')
-    + '</g>';
-}
-function _vavZoneBox(x, y, w, h, n){
-  return '<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="4" fill="none" stroke="'+BAS.line+'" stroke-width="1.5"/>'+
-    '<circle cx="'+(x+18)+'" cy="'+(y+h/2)+'" r="7" fill="none" stroke="'+BAS.textDim+'" stroke-width="1.3"/>'+
-    '<line x1="'+(x+18)+'" y1="'+(y+h/2)+'" x2="'+(x+18)+'" y2="'+(y+h/2-7)+'" stroke="'+BAS.textDim+'" stroke-width="1.3"/>'+
-    '<text x="'+(x+30)+'" y="'+(y+h/2+3)+'" font-family="Arial" font-size="9" font-weight="700" fill="'+BAS.text+'">Zone '+n+'</text>';
-}
-
 function vavBoxDiagramSvg(box, n, isDual){
-  const sx = VAV_STEP[0], sy = VAV_STEP[1];
   if(box.type === 'fcu'){
-    return '<svg viewBox="0 0 300 118" width="100%" style="display:block;margin-bottom:8px;">'+
-      '<text x="6" y="9" font-family="Arial" font-size="8" fill="'+BAS.textDim+'">FAN COIL UNIT</text>'+
-      _vavTile('supply-fan', 'fcuFanTile'+n, 4, 12) +
-      _vavTile('cold-coil', 'fcuCoolTile'+n, 4+sx, 12+sy) +
-      _vavTile('reheat-coil', 'fcuHeatTile'+n, 4+2*sx, 12+2*sy) +
-      '<text class="iso-label" x="'+(4+sx+VAV_TILE/2)+'" y="'+(12+sy+VAV_TILE+9)+'" text-anchor="middle">CLG</text>'+
-      '<text class="iso-label" x="'+(4+2*sx+VAV_TILE/2)+'" y="'+(12+2*sy+VAV_TILE+9)+'" text-anchor="middle">HTG</text>'+
-      _vavZoneBox(168, 34, 70, 48, n) + '</svg>';
+    return '<svg viewBox="0 0 220 70" width="100%" style="display:block;margin-bottom:8px;">'+
+      '<defs><style>'+collectGfxCss(['fan','coolingCoil','heatingCoil'])+'</style></defs>'+
+      '<text x="6" y="11" font-family="Arial" font-size="8" fill="'+BAS.textDim+'">FAN COIL UNIT</text>'+
+      '<rect x="6" y="15" width="120" height="40" fill="'+BAS.duct+'" stroke="'+BAS.line+'" stroke-dasharray="3 3" stroke-width="1.3"/>'+
+      '<g id="fcuFanIcon'+n+'" transform="translate(28,35) scale(0.65)"></g>'+
+      '<g id="fcuCoolCoilIcon'+n+'" transform="translate(68,35) scale(0.65)"></g>'+
+      '<g id="fcuHeatCoilIcon'+n+'" transform="translate(102,35) scale(0.65)"></g>'+
+      '<line x1="126" y1="35" x2="150" y2="35" stroke="'+BAS.line+'" stroke-width="1.5"/>'+
+      '<rect x="150" y="10" width="64" height="50" rx="4" fill="none" stroke="'+BAS.line+'" stroke-width="1.5"/>'+
+      '<circle cx="168" cy="35" r="7" fill="none" stroke="'+BAS.textDim+'" stroke-width="1.3"/>'+
+      '<line x1="168" y1="35" x2="168" y2="28" stroke="'+BAS.textDim+'" stroke-width="1.3"/>'+
+      '<text x="180" y="38" font-family="Arial" font-size="9" font-weight="700" fill="'+BAS.text+'">Zone '+n+'</text></svg>';
   }
   if(box.type === 'vav-exhaust' || box.type === 'or' || box.type === 'pr'){
     if(isDual){
-      return '<svg viewBox="0 0 300 190" width="100%">'+
+      return '<svg viewBox="0 0 220 110" width="100%"><defs><style>'+collectGfxCss(['damper'])+'</style></defs>'+
         '<text x="6" y="9" font-family="Arial" font-size="7" fill="'+BAS.textDim+'">COLD DECK</text>'+
-        _vavTile('louvered-damper', 'vavColdDmpTile'+n, 4, 12) +
-        '<text x="6" y="80" font-family="Arial" font-size="7" fill="'+BAS.textDim+'">HOT DECK</text>'+
-        _vavTile('louvered-damper', 'vavHotDmpTile'+n, 4, 86) +
-        '<text x="6" y="152" font-family="Arial" font-size="7" fill="'+BAS.textDim+'">EXHAUST</text>'+
-        _vavTile('louvered-damper', 'vavExhDmpTile'+n, 120, 122) +
-        '<path d="M '+(4+2*sx+20)+' '+(12+2*sy+34)+' L 168 60 M '+(4+2*sx+20)+' '+(86+2*sy+14)+' L 168 66" stroke="'+BAS.line+'" stroke-width="1.3" fill="none"/>'+
-        _vavZoneBox(168, 30, 70, 52, n) + '</svg>';
+        '<rect x="6" y="12" width="70" height="18" fill="'+BAS.duct+'" stroke="'+BAS.line+'" stroke-width="1.3"/>'+
+        '<g id="vavColdDmpIcon'+n+'" transform="translate(40,21) scale(0.65)"></g>'+
+        '<text x="6" y="37" font-family="Arial" font-size="7" fill="'+BAS.textDim+'">HOT DECK</text>'+
+        '<rect x="6" y="40" width="70" height="18" fill="'+BAS.duct+'" stroke="'+BAS.line+'" stroke-width="1.3"/>'+
+        '<g id="vavHotDmpIcon'+n+'" transform="translate(40,49) scale(0.65)"></g>'+
+        '<line x1="76" y1="21" x2="100" y2="35" stroke="'+BAS.line+'" stroke-width="1.3"/>'+
+        '<line x1="76" y1="49" x2="100" y2="35" stroke="'+BAS.line+'" stroke-width="1.3"/>'+
+        '<rect x="100" y="26" width="40" height="18" fill="'+BAS.duct+'" stroke="'+BAS.line+'" stroke-width="1.3"/>'+
+        '<g id="vavDmpIcon'+n+'" transform="translate(120,35) scale(0.65)"></g>'+
+        '<text x="6" y="75" font-family="Arial" font-size="7" fill="'+BAS.textDim+'">EXHAUST</text>'+
+        '<rect x="6" y="78" width="134" height="18" fill="'+BAS.duct+'" stroke="'+BAS.line+'" stroke-width="1.3"/>'+
+        '<g id="vavExhDmpIcon'+n+'" transform="translate(70,87) scale(0.65)"></g>'+
+        '<rect x="140" y="10" width="74" height="90" rx="4" fill="none" stroke="'+BAS.line+'" stroke-width="1.5"/>'+
+        '<circle cx="177" cy="55" r="7" fill="none" stroke="'+BAS.textDim+'" stroke-width="1.3"/>'+
+        '<line x1="177" y1="55" x2="177" y2="48" stroke="'+BAS.textDim+'" stroke-width="1.3"/>'+
+        '<text x="160" y="72" font-family="Arial" font-size="8" font-weight="700" fill="'+BAS.text+'">Zone '+n+'</text></svg>';
     }
-    return '<svg viewBox="0 0 300 158" width="100%">'+
-      '<text x="6" y="9" font-family="Arial" font-size="8" fill="'+BAS.textDim+'">SUPPLY VAV</text>'+
-      _vavTile('louvered-damper', 'vavDmpTile'+n, 4, 12, 'DMP') +
-      _vavTile('reheat-coil', 'vavReheatTile'+n, 4+sx, 12+sy, 'RHT') +
-      '<text x="6" y="116" font-family="Arial" font-size="8" fill="'+BAS.textDim+'">EXHAUST VAV</text>'+
-      _vavTile('louvered-damper', 'vavExhDmpTile'+n, 4, 122, 'EXH') +
-      _vavZoneBox(168, 40, 70, 52, n) + '</svg>';
+    return '<svg viewBox="0 0 220 90" width="100%"><defs><style>'+collectGfxCss(['damper'])+'</style></defs>'+
+      '<text x="6" y="11" font-family="Arial" font-size="8" fill="'+BAS.textDim+'">SUPPLY VAV</text>'+
+      '<rect x="6" y="14" width="140" height="22" fill="'+BAS.duct+'" stroke="'+BAS.line+'" stroke-width="1.3"/>'+
+      '<g id="vavDmpIcon'+n+'" transform="translate(42,25) scale(0.8)"></g>'+
+      '<g id="vavReheatIcon'+n+'" transform="translate(104,25) scale(0.8)"></g>'+
+      '<line x1="146" y1="25" x2="150" y2="25" stroke="'+BAS.line+'" stroke-width="1.5"/>'+
+      '<text x="6" y="51" font-family="Arial" font-size="8" fill="'+BAS.textDim+'">EXHAUST VAV</text>'+
+      '<rect x="6" y="54" width="140" height="22" fill="'+BAS.duct+'" stroke="'+BAS.line+'" stroke-width="1.3"/>'+
+      '<g id="vavExhDmpIcon'+n+'" transform="translate(42,65) scale(0.8)"></g>'+
+      '<line x1="146" y1="65" x2="150" y2="65" stroke="'+BAS.line+'" stroke-width="1.5"/>'+
+      '<rect x="150" y="15" width="64" height="60" rx="4" fill="none" stroke="'+BAS.line+'" stroke-width="1.5"/>'+
+      '<circle cx="168" cy="45" r="7" fill="none" stroke="'+BAS.textDim+'" stroke-width="1.3"/>'+
+      '<line x1="168" y1="45" x2="168" y2="38" stroke="'+BAS.textDim+'" stroke-width="1.3"/>'+
+      '<text x="180" y="48" font-family="Arial" font-size="9" font-weight="700" fill="'+BAS.text+'">Zone '+n+'</text></svg>';
   }
   if(isDual){
-    return '<svg viewBox="0 0 300 150" width="100%">'+
-      '<text x="6" y="9" font-family="Arial" font-size="8" fill="'+BAS.textDim+'">COLD DECK</text>'+
-      _vavTile('louvered-damper', 'vavColdDmpTile'+n, 4, 12, 'CD DMP') +
-      '<text x="6" y="80" font-family="Arial" font-size="8" fill="'+BAS.textDim+'">HOT DECK</text>'+
-      _vavTile('louvered-damper', 'vavHotDmpTile'+n, 4, 86, 'HD DMP') +
-      '<path d="M '+(4+2*sx+16)+' '+(12+2*sy+34)+' L 168 58 M '+(4+2*sx+16)+' '+(86+2*sy+14)+' L 168 64" stroke="'+BAS.line+'" stroke-width="1.3" fill="none"/>'+
-      _vavZoneBox(168, 32, 70, 52, n) + '</svg>';
+    return '<svg viewBox="0 0 220 90" width="100%"><defs><style>'+collectGfxCss(['damper'])+'</style></defs>'+
+      '<text x="6" y="11" font-family="Arial" font-size="8" fill="'+BAS.textDim+'">COLD DECK</text>'+
+      '<rect x="6" y="14" width="90" height="22" fill="'+BAS.duct+'" stroke="'+BAS.line+'" stroke-width="1.3"/>'+
+      '<g id="vavColdDmpIcon'+n+'" transform="translate(50,25) scale(0.8)"></g>'+
+      '<text x="6" y="51" font-family="Arial" font-size="8" fill="'+BAS.textDim+'">HOT DECK</text>'+
+      '<rect x="6" y="54" width="90" height="22" fill="'+BAS.duct+'" stroke="'+BAS.line+'" stroke-width="1.3"/>'+
+      '<g id="vavHotDmpIcon'+n+'" transform="translate(50,65) scale(0.8)"></g>'+
+      '<line x1="96" y1="25" x2="150" y2="45" stroke="'+BAS.line+'" stroke-width="1.5"/>'+
+      '<line x1="96" y1="65" x2="150" y2="45" stroke="'+BAS.line+'" stroke-width="1.5"/>'+
+      '<rect x="150" y="20" width="64" height="50" rx="4" fill="none" stroke="'+BAS.line+'" stroke-width="1.5"/>'+
+      '<circle cx="168" cy="45" r="7" fill="none" stroke="'+BAS.textDim+'" stroke-width="1.3"/>'+
+      '<line x1="168" y1="45" x2="168" y2="38" stroke="'+BAS.textDim+'" stroke-width="1.3"/>'+
+      '<text x="180" y="48" font-family="Arial" font-size="9" font-weight="700" fill="'+BAS.text+'">Zone '+n+'</text></svg>';
   }
-  return '<svg viewBox="0 0 300 118" width="100%"><defs></defs>'+
-    _vavTile('louvered-damper', 'vavDmpTile'+n, 4, 12, 'DMP') +
-    _vavTile('reheat-coil', 'vavReheatTile'+n, 4+sx, 12+sy, 'RHT') +
-    _vavZoneBox(168, 34, 70, 48, n) + '</svg>';
+  return '<svg viewBox="0 0 220 70" width="100%"><defs><style>'+collectGfxCss(['damper','heatingCoil'])+'</style></defs>'+
+    '<rect x="6" y="18" width="140" height="24" fill="'+BAS.duct+'" stroke="'+BAS.line+'" stroke-width="1.3"/>'+
+    '<g id="vavDmpIcon'+n+'" transform="translate(42,30) scale(0.85)"></g>'+
+    '<g id="vavReheatIcon'+n+'" transform="translate(104,30) scale(0.85)"></g>'+
+    '<line x1="146" y1="30" x2="150" y2="30" stroke="'+BAS.line+'" stroke-width="1.5"/>'+
+    '<rect x="150" y="5" width="64" height="50" rx="4" fill="none" stroke="'+BAS.line+'" stroke-width="1.5"/>'+
+    '<circle cx="168" cy="30" r="7" fill="none" stroke="'+BAS.textDim+'" stroke-width="1.3"/>'+
+    '<line x1="168" y1="30" x2="168" y2="23" stroke="'+BAS.textDim+'" stroke-width="1.3"/>'+
+    '<text x="180" y="33" font-family="Arial" font-size="9" font-weight="700" fill="'+BAS.text+'">Zone '+n+'</text></svg>';
 }
 
 function renderVavBoxGrid(){
@@ -245,16 +256,11 @@ function updateVavBoxGridValues(){
         if(isDual){ setTxt('vavColdDmp'+n, 'COMM FAIL'); setTxt('vavHotDmp'+n, 'COMM FAIL'); if(box.type === 'vav-exhaust' || box.type === 'or' || box.type === 'pr') setTxt('vavDmp'+n, 'COMM FAIL'); }
         else { setTxt('vavDmp'+n, 'COMM FAIL'); setTxt('vavReheat'+n, 'COMM FAIL'); }
       }
-      ['fcuFanTile','fcuCoolTile','fcuHeatTile','vavExhDmpTile','vavColdDmpTile','vavHotDmpTile','vavDmpTile','vavReheatTile'].forEach(prefix=>{
-        const el = document.getElementById(prefix+n);
-        if(el){ el.classList.add('iso-commfail'); isoSet(el, {paused:true, flow:false}); }
+      ['fcuFanIcon','fcuCoolCoilIcon','fcuHeatCoilIcon','vavExhDmpIcon','vavColdDmpIcon','vavHotDmpIcon','vavDmpIcon','vavReheatIcon'].forEach(prefix=>{
+        const el = document.getElementById(prefix+n); if(el) el.innerHTML = '';
       });
       return;
     }
-    ['fcuFanTile','fcuCoolTile','fcuHeatTile','vavExhDmpTile','vavColdDmpTile','vavHotDmpTile','vavDmpTile','vavReheatTile'].forEach(prefix=>{
-      const el = document.getElementById(prefix+n);
-      if(el) el.classList.remove('iso-commfail');
-    });
 
     setTxt('vavZoneTemp'+n, fmt(box.zoneDisplayTemp,1)+'\u00b0F');
     if(box.type === 'or' || box.type === 'pr'){ setTxt('vavZoneHumid'+n, fmt(box.zoneDisplayHumid,0)+'% RH'); setTxt('vavEffSP'+n, fmt(box.effectiveSP || box.zoneSP,1)+'\u00b0F'); }
@@ -262,29 +268,28 @@ function updateVavBoxGridValues(){
       setTxt('fcuFanSpeed'+n, box.fanSpeed > 5 ? fmt(box.fanSpeed,0)+'%' : 'OFF');
       setTxt('fcuCool'+n, fmt(box.coolingValve,0)+'%');
       setTxt('fcuHeat'+n, fmt(box.heatingValve,0)+'%');
-      isoSet(document.getElementById('fcuFanTile'+n), { paused: box.fanSpeed <= 5, fanDur: isoFanDur(box.fanSpeed), flow: box.fanSpeed > 5 });
-      isoSet(document.getElementById('fcuCoolTile'+n), { active: box.coolingValve > 2, flow: box.fanSpeed > 5 });
-      isoSet(document.getElementById('fcuHeatTile'+n), { active: box.heatingValve > 2, flow: box.fanSpeed > 5 });
+      const fi = document.getElementById('fcuFanIcon'+n); if(fi) fi.innerHTML = fanGfx(box.fanSpeed > 5 ? 'run' : 'off');
+      const ci = document.getElementById('fcuCoolCoilIcon'+n); if(ci) ci.innerHTML = coolingCoilGfx(box.coolingValve, false);
+      const hi = document.getElementById('fcuHeatCoilIcon'+n); if(hi) hi.innerHTML = heatingCoilGfx(box.heatingValve, false, 'fcu'+n);
     } else {
       setTxt('vavAirflow'+n, fmt(box.airflowDisplayCfm,0)+' CFM');
-      const boxFlow = box.damperPos > 5 || (isDual && (box.coldDamperPos > 5 || box.hotDamperPos > 5));
       if(box.type === 'vav-exhaust' || box.type === 'or' || box.type === 'pr'){
         setTxt('vavExhAirflow'+n, fmt(box.exhaustAirflowCfm,0)+' CFM');
         setTxt('vavExhDmp'+n, fmt(box.exhaustDamperPos,0)+'%');
-        isoSet(document.getElementById('vavExhDmpTile'+n), { frozen: isoDamperDelay(box.exhaustDamperPos), flow: box.exhaustDamperPos > 5 });
+        const ei = document.getElementById('vavExhDmpIcon'+n); if(ei) ei.innerHTML = damperGfx(box.exhaustDamperPos, false);
       }
       if(isDual){
         setTxt('vavColdDmp'+n, fmt(box.coldDamperPos,0)+'%');
         setTxt('vavHotDmp'+n, fmt(box.hotDamperPos,0)+'%');
-        isoSet(document.getElementById('vavColdDmpTile'+n), { frozen: isoDamperDelay(box.coldDamperPos), flow: box.coldDamperPos > 5 });
-        isoSet(document.getElementById('vavHotDmpTile'+n), { frozen: isoDamperDelay(box.hotDamperPos), flow: box.hotDamperPos > 5 });
-        if(box.type === 'vav-exhaust' || box.type === 'or' || box.type === 'pr'){ setTxt('vavDmp'+n, fmt(box.damperPos,0)+'%'); }
+        const ci = document.getElementById('vavColdDmpIcon'+n); if(ci) ci.innerHTML = damperGfx(box.coldDamperPos, false);
+        const hi = document.getElementById('vavHotDmpIcon'+n); if(hi) hi.innerHTML = damperGfx(box.hotDamperPos, false);
+        if(box.type === 'vav-exhaust' || box.type === 'or' || box.type === 'pr'){ setTxt('vavDmp'+n, fmt(box.damperPos,0)+'%'); const di = document.getElementById('vavDmpIcon'+n); if(di) di.innerHTML = damperGfx(box.damperPos, false); }
       } else {
         setTxt('vavDmp'+n, fmt(box.damperPos,0)+'%');
         setTxt('vavReheat'+n, fmt(config.vavReheatType==='electric'?box.electricStage:box.reheatValve,0)+'%');
-        isoSet(document.getElementById('vavDmpTile'+n), { frozen: isoDamperDelay(box.damperPos), flow: box.damperPos > 5 });
-        const reheatPct = config.vavReheatType==='electric'? box.electricStage : box.reheatValve;
-        isoSet(document.getElementById('vavReheatTile'+n), { active: reheatPct > 2, flow: boxFlow });
+        const di = document.getElementById('vavDmpIcon'+n); if(di) di.innerHTML = damperGfx(box.damperPos, false);
+        const ri = document.getElementById('vavReheatIcon'+n);
+        if(ri){ const reheatPct = config.vavReheatType==='electric'? box.electricStage : box.reheatValve; ri.innerHTML = heatingCoilGfx(reheatPct, false, 'vav'+n); }
       }
     }
   });
